@@ -1,1 +1,47 @@
+name: Build MyDot Bot installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["bot-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+          architecture: x86
+
+      - name: Build MyDotBot.exe
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller==5.13.2
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --icon bot.ico --name MyDotBot bot.py
+          if (-not (Test-Path dist\MyDotBot.exe)) { throw "MyDotBot.exe was not built" }
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc bot_installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyDotBot-Setup
+          path: Output/MyDotBot-Setup.exe
+
+      - name: Attach to release (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/bot-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Output/MyDotBot-Setup.exe
 
